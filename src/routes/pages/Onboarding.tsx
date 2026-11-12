@@ -26,12 +26,13 @@ export default function OnboardingPage() {
     if (onboarded) navigate('/', { replace: true })
   }, [onboarded, navigate])
 
+  // The steps share one route, so the router doesn't reset scroll between them.
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [step])
+
   const submit = (values: typeof draft) => {
-    if (
-      values.salary === null ||
-      values.savingsGoal === null ||
-      values.foodPreference === null
-    ) {
+    if (values.salary === null || values.savingsGoal === null || values.foodPreference === null) {
       return
     }
     onboarding.mutate(

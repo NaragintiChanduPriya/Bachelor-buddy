@@ -95,19 +95,15 @@ function RentComparison({ home }: { home: HomeDetail }) {
       >
         <p>
           {average} Over a year you would pay{' '}
-          <MoneyText amount={yearly} size="sm" tone="warning" className="font-semibold" /> more
-          than the going rate — worth negotiating, or comparing similar places nearby.{' '}
-          {budgetLine}
+          <MoneyText amount={yearly} size="sm" tone="warning" className="font-semibold" /> more than
+          the going rate — worth negotiating, or comparing similar places nearby. {budgetLine}
         </p>
       </InsightCallout>
     )
   }
 
   return (
-    <InsightCallout
-      icon={Scale}
-      title={`Priced at the ${home.areaName} average`}
-    >
+    <InsightCallout icon={Scale} title={`Priced at the ${home.areaName} average`}>
       <p>
         {average} {budgetLine}
       </p>

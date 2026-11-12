@@ -26,7 +26,7 @@ export default function DashboardPage() {
   const savings = useMonthlySavings()
   const notifications = useNotifications()
 
-  // The greeting follows the server clock, which in mock mode is 12:30 PM IST.
+  // The greeting follows the server clock (IST), not the device clock.
   const serverNow = notifications.data?.serverNow
   const now = serverNow ? new Date(serverNow) : new Date()
   const hourIST = Number(

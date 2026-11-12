@@ -93,7 +93,9 @@ export default function ShopDetailPage() {
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Star className="size-4 fill-current text-warning" aria-hidden="true" />
                   <span className="tabular font-medium text-foreground">{item.rating}</span>
-                  <span className="tabular">({item.reviewCount.toLocaleString('en-IN')} reviews)</span>
+                  <span className="tabular">
+                    ({item.reviewCount.toLocaleString('en-IN')} reviews)
+                  </span>
                 </p>
                 <p className="text-sm text-muted-foreground">{item.description}</p>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border pt-3">

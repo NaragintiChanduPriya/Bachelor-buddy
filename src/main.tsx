@@ -1,12 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { startMockServer } from './mocks/start'
+import { restoreSession } from './lib/api/session'
 import './index.css'
 
-/** MSW must be listening before the first request goes out, so we await it before rendering. */
+/** A stored session is renewed before the first render, so a reload never flashes the login page. */
 async function bootstrap() {
-  await startMockServer()
+  await restoreSession()
 
   const container = document.getElementById('root')
   if (!container) throw new Error('Root element #root was not found')

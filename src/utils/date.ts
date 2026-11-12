@@ -57,7 +57,7 @@ export function formatMonthShort(monthKeyOrIso: string): string {
   return monthShort.format(new Date(iso))
 }
 
-/** Relative time against a caller-supplied "now" so mock time stays deterministic. */
+/** Relative time against a caller-supplied "now" (the server's clock, not the browser's). */
 export function formatRelative(iso: string, now: Date = new Date()): string {
   const diffMs = now.getTime() - new Date(iso).getTime()
   const diffMin = Math.floor(diffMs / 60000)

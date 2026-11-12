@@ -22,11 +22,7 @@ const typeLabels = {
 export default function FoodDetailPage() {
   const { id = '' } = useParams()
   const listing = useFoodListing(id)
-  const comparison = useDeliveryComparison(
-    id,
-    undefined,
-    Boolean(listing.data?.deliveryAvailable),
-  )
+  const comparison = useDeliveryComparison(id, undefined, Boolean(listing.data?.deliveryAvailable))
 
   if (listing.isPending) {
     return (

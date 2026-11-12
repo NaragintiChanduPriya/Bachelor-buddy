@@ -1,8 +1,8 @@
 import type { ProductCategory, ProductSort } from '@/types/product'
 
 /**
- * Display labels for product categories. Lives outside src/mocks/ so the Shop UI can render
- * category chips; the mock backend imports this, not the other way round.
+ * Display labels for product categories, for the Shop page's category chips. Products from the
+ * API carry their own `categoryLabel`.
  */
 export const productCategoryLabels: Record<ProductCategory, string> = {
   shirts: 'Shirts',

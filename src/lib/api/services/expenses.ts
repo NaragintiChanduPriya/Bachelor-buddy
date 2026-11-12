@@ -21,7 +21,6 @@ export const expenseService = {
     })
     return { items: data.expenses, meta, filteredTotal: data.filteredTotal }
   },
-  create: (payload: CreateExpenseRequest) =>
-    apiPost<CreateExpenseResponse>('/expenses', payload),
+  create: (payload: CreateExpenseRequest) => apiPost<CreateExpenseResponse>('/expenses', payload),
   remove: (id: string) => apiDelete<{ id: string; category: BudgetCategory }>(`/expenses/${id}`),
 }

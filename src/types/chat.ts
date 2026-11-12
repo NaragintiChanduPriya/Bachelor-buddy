@@ -50,3 +50,29 @@ export interface ChatMessage {
   suggestedFollowUps: string[]
   createdAt: string
 }
+
+/** One past conversation in the history list. */
+export interface ConversationSummary {
+  id: string
+  /** The first thing the user asked, shortened. */
+  title: string
+  /** The latest message, shortened. */
+  preview: string
+  messageCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** A stored conversation, oldest message first. */
+export interface ConversationDetail {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  messages: ChatMessage[]
+}
+
+export interface DeleteConversationResponse {
+  deleted: true
+  conversationId: string
+}
