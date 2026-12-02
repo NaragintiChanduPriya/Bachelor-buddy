@@ -1,8 +1,4 @@
-import axios, {
-  type AxiosError,
-  type AxiosResponse,
-  type InternalAxiosRequestConfig,
-} from 'axios'
+import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import type { ApiEnvelope, ApiErrorEnvelope, PaginationMeta } from '@/types/api'
 import { ApiError } from './ApiError'
 
@@ -16,17 +12,66 @@ export const axiosClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-/** Auth header placeholder — the real backend will issue a bearer token at login. */
+/**
+ * The access token lives only in memory (it lasts 15 minutes). The refresh token that renews
+ * it is kept by the session store; see `src/lib/api/session.ts`.
+ */
 let authToken: string | null = null
 
 export function setAuthToken(token: string | null): void {
   authToken = token
 }
 
+export function getAuthToken(): string | null {
+  return authToken
+}
+
+/**
+ * Called once when a request comes back 401: returns a fresh access token, or null when the
+ * session cannot be renewed. Registered by the session module, which keeps this file free of
+ * a dependency on the auth service (that would be an import cycle).
+ */
+type UnauthorizedHandler = () => Promise<string | null>
+let onUnauthorized: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorized = handler
+}
+
+/** A fresh access token after a 401, for requests made outside axios (event streams). */
+export function renewAuthToken(): Promise<string | null> {
+  return onUnauthorized ? onUnauthorized() : Promise.resolve(null)
+}
+
 axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (authToken) config.headers.Authorization = `Bearer ${authToken}`
   return config
 })
+
+type RetriableConfig = InternalAxiosRequestConfig & { _authRetried?: boolean }
+
+/** Renew the token once and replay the request. Auth endpoints are never retried. */
+async function retryAfterRefresh(
+  error: AxiosError<ApiErrorEnvelope>,
+): Promise<AxiosResponse | null> {
+  const config = error.config as RetriableConfig | undefined
+  const code = error.response?.data?.error?.code
+  if (
+    !config ||
+    !onUnauthorized ||
+    error.response?.status !== 401 ||
+    code !== 'UNAUTHORIZED' ||
+    config._authRetried ||
+    config.url?.startsWith('/auth/')
+  ) {
+    return null
+  }
+  config._authRetried = true
+  const token = await onUnauthorized()
+  if (!token) return null
+  config.headers.Authorization = `Bearer ${token}`
+  return axiosClient(config)
+}
 
 /** Meta from the most recent response, keyed by request id, so paginated calls can read it. */
 const metaStore = new WeakMap<object, PaginationMeta | null>()
@@ -52,8 +97,10 @@ axiosClient.interceptors.response.use(
     }
     return response
   },
-  (error: AxiosError<ApiErrorEnvelope>) => {
+  async (error: AxiosError<ApiErrorEnvelope>) => {
     if (error instanceof ApiError) throw error
+    const retried = await retryAfterRefresh(error)
+    if (retried) return retried
     const status = error.response?.status ?? 0
     const payload = error.response?.data
 

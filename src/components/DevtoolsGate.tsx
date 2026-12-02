@@ -7,7 +7,7 @@ const Devtools = lazy(() =>
 
 /**
  * Opt-in, even in development: the floating launcher otherwise sits on top of the app (it used
- * to cover the sidebar logo). Set VITE_QUERY_DEVTOOLS=true in .env.development.local to use it.
+ * to cover the sidebar logo). Set VITE_QUERY_DEVTOOLS=true in .env to use it.
  */
 export function DevtoolsGate() {
   if (!import.meta.env.DEV || import.meta.env.VITE_QUERY_DEVTOOLS !== 'true') return null

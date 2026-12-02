@@ -153,9 +153,17 @@ export default function SavingsPage() {
           <CardDescription>
             {history.data ? (
               <>
-                <MoneyText amount={history.data.totalSaved} size="sm" className="font-medium text-foreground" />{' '}
+                <MoneyText
+                  amount={history.data.totalSaved}
+                  size="sm"
+                  className="font-medium text-foreground"
+                />{' '}
                 saved over six months · about{' '}
-                <MoneyText amount={history.data.averageSaved} size="sm" className="font-medium text-foreground" />{' '}
+                <MoneyText
+                  amount={history.data.averageSaved}
+                  size="sm"
+                  className="font-medium text-foreground"
+                />{' '}
                 a month · best month {history.data.bestMonth}
               </>
             ) : (

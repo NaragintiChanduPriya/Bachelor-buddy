@@ -22,6 +22,11 @@ export class ApiError extends Error {
     return this.code === 'NOT_FOUND'
   }
 
+  /** The session ended (or credentials were wrong); signing in again is the fix. */
+  get isUnauthorized(): boolean {
+    return this.code === 'UNAUTHORIZED'
+  }
+
   /** Retrying a 404 or a validation failure will not help. */
   get isRetryable(): boolean {
     return this.code === 'NETWORK_ERROR' || this.code === 'SERVER_ERROR'

@@ -28,9 +28,7 @@ export function ChatMessageItem({ message, onFollowUp }: ChatMessageItemProps) {
             : 'w-full text-[15px] leading-relaxed text-foreground',
         )}
       >
-        {!isUser ? (
-          <p className="mb-1 text-xs font-semibold text-muted-foreground">Buddy</p>
-        ) : null}
+        {!isUser ? <p className="mb-1 text-xs font-semibold text-muted-foreground">Buddy</p> : null}
         <p className="whitespace-pre-wrap">{message.text}</p>
       </div>
 

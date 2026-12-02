@@ -6,6 +6,9 @@ afterEach(() => {
   cleanup()
 })
 
+// jsdom doesn't implement scrolling; pages reset scroll on step and route changes.
+window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+
 // jsdom has no matchMedia; the theme provider needs it.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

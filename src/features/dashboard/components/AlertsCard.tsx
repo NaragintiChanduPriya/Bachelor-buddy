@@ -10,7 +10,7 @@ import { cn } from '@/utils/cn'
 
 export interface AlertsCardProps {
   notifications: AgentNotification[]
-  /** The mock clock's "now", so relative times match the rest of the demo. */
+  /** The server's "now", so relative times match the server clock, not the device clock. */
   now: Date
 }
 

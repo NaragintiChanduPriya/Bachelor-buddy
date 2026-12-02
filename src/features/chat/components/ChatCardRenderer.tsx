@@ -42,10 +42,19 @@ export function ChatCardRenderer({ card }: { card: ChatCard }) {
             <p className="text-sm font-medium">{card.offer.title}</p>
             <p className="text-sm text-muted-foreground">
               On a <MoneyText amount={card.offer.example.orderValue} size="sm" /> order you pay{' '}
-              <MoneyText amount={card.offer.example.finalPrice} size="sm" tone="primary" className="font-semibold" />{' '}
-              (save <MoneyText amount={card.offer.example.discount} size="sm" tone="success" />).
+              <MoneyText
+                amount={card.offer.example.finalPrice}
+                size="sm"
+                tone="primary"
+                className="font-semibold"
+              />{' '}
+              (save <MoneyText amount={card.offer.example.discount} size="sm" tone="success" />
+              ).
             </p>
-            <Link to="/deals" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+            <Link
+              to="/deals"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
               All your offers
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
@@ -61,10 +70,20 @@ export function ChatCardRenderer({ card }: { card: ChatCard }) {
               <ShoppingCart className="size-4 text-muted-foreground" aria-hidden="true" />
               {card.plan.itemCount} items on your monthly list
             </p>
-            <MoneyText amount={card.plan.estimatedTotal} size="lg" tone="primary" className="block" />
+            <MoneyText
+              amount={card.plan.estimatedTotal}
+              size="lg"
+              tone="primary"
+              className="block"
+            />
             <p className="text-sm text-muted-foreground">
               Best single store: {card.plan.cheapestStoreLabel} · a bulk order saves{' '}
-              <MoneyText amount={card.plan.bulkSaving} size="sm" tone="success" className="font-semibold" />
+              <MoneyText
+                amount={card.plan.bulkSaving}
+                size="sm"
+                tone="success"
+                className="font-semibold"
+              />
             </p>
             <Link
               to="/groceries"

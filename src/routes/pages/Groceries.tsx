@@ -37,8 +37,15 @@ function SummaryBand({ comparison }: { comparison: GroceryComparison }) {
           <p className="text-xs text-muted-foreground">vs several small orders</p>
         </div>
         <div className="space-y-1 md:pl-6">
-          <p className="text-sm text-muted-foreground">Extra on {quick?.label ?? 'quick commerce'}</p>
-          <MoneyText amount={comparison.quickCommerceExtra} size="lg" tone="warning" className="block" />
+          <p className="text-sm text-muted-foreground">
+            Extra on {quick?.label ?? 'quick commerce'}
+          </p>
+          <MoneyText
+            amount={comparison.quickCommerceExtra}
+            size="lg"
+            tone="warning"
+            className="block"
+          />
           <p className="text-xs text-muted-foreground">if you ordered it all there</p>
         </div>
       </CardContent>
@@ -156,8 +163,7 @@ export default function GroceriesPage() {
         <Card>
           <CardContent className="p-4 sm:p-6">
             <p className="mb-4 text-sm text-muted-foreground">
-              Line totals for the quantity on your list. The cheapest store for each item is
-              marked.
+              Line totals for the quantity on your list. The cheapest store for each item is marked.
             </p>
             {compareData ? (
               compareData.itemCount === 0 ? (

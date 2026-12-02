@@ -1,10 +1,5 @@
 import { apiGet, apiGetPaginated } from '../client'
-import type {
-  DeliveryComparison,
-  FoodFilters,
-  FoodListing,
-  FoodListingSummary,
-} from '@/types/food'
+import type { DeliveryComparison, FoodFilters, FoodListing, FoodListingSummary } from '@/types/food'
 import type { Paginated } from '@/types/api'
 
 export const foodService = {

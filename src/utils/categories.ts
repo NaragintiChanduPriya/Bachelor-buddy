@@ -1,8 +1,8 @@
 import type { BudgetCategoryId } from '@/types/budget'
 
 /**
- * Display labels for budget categories. Lives in utils, not in mocks, because components
- * must never import from src/mocks/ — the mock backend imports this, not the other way round.
+ * Display labels for budget categories, for filters and forms. The API also returns a
+ * `label` with every category, which is what lists and bars display.
  */
 export const categoryLabels: Record<BudgetCategoryId, string> = {
   rent: 'Rent',

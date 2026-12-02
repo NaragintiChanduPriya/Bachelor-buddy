@@ -1,13 +1,8 @@
-/**
- * Typed access to the build-time environment. Lives outside src/mocks/ so components can ask
- * whether the app is running against the mock backend without importing mock internals.
- */
+/** Typed access to the build-time environment. */
 export const env = {
+  /**
+   * Base URL for every API call. The default `/api` is proxied to the backend by the Vite dev
+   * and preview servers (see vite.config.ts); a deployment points it at the real API origin.
+   */
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? '/api',
-  mocking: import.meta.env.VITE_API_MOCKING === 'enabled',
 } as const
-
-/** True when MSW is serving the API, which is when demo-only affordances make sense. */
-export function isMockMode(): boolean {
-  return env.mocking
-}

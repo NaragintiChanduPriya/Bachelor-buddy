@@ -1,9 +1,13 @@
 # BachelorBuddy API Contract
 
-This document is the specification the FastAPI + PostgreSQL backend will be built from. It is
-kept in lockstep with `src/types/` — if one changes, the other changes in the same step.
+The API the BachelorBuddy web app (`../Bachelor-buddy`) is built against. This copy is the
+master: when it changes, copy it over the frontend's `API_CONTRACT.md` and update the
+frontend's `src/types/` in the same step. The contract tests (`tests/contract/`) validate live
+responses against those TypeScript types.
 
-**Status legend:** ✅ implemented in MSW. Every endpoint in the build brief is implemented.
+**Status legend:** ✅ implemented in the backend and used by the frontend. 🆕 added by the
+backend after the original frontend contract (auth, the streamed chat, the dashboard briefing);
+the frontend implements these too, see FRONTEND_INTEGRATION.md.
 
 ---
 
@@ -16,8 +20,9 @@ kept in lockstep with `src/types/` — if one changes, the other changes in the 
   `offer_009`, `notif_003`, `msg_014`.
 - **Money:** integer rupees. No paise, no floats. All money math happens server-side; the
   frontend only formats.
-- **Auth:** the client sends `Authorization: Bearer <token>` when a token is set. The mock
-  backend ignores it; the real backend will require it on everything except `/meta/*`.
+- **Auth:** `Authorization: Bearer <access token>` is required on everything except
+  `/meta/*`, `/auth/*`, `/health` and `/ready`. A missing, invalid or expired token is a 401
+  `UNAUTHORIZED`. Every query is scoped to the signed-in user; another user's row is a 404.
 
 ### Response envelope
 
@@ -52,7 +57,9 @@ Every failure:
 | `NOT_FOUND` | 404 | The requested resource does not exist |
 | `VALIDATION_ERROR` | 422 | Body failed validation; `details` carries field errors |
 | `BAD_REQUEST` | 400 | Malformed or contradictory query parameters |
-| `CONFLICT` | 409 | The change conflicts with current state (e.g. duplicate alert) |
+| `CONFLICT` | 409 | The change conflicts with current state (duplicate email, profile not onboarded yet) |
+| `UNAUTHORIZED` 🆕 | 401 | Missing, invalid or expired access token; wrong email or password |
+| `RATE_LIMITED` 🆕 | 429 | Too many requests; `Retry-After` header and `details.retryAfterSeconds` |
 | `SERVER_ERROR` | 500 | Unexpected server failure |
 | `NETWORK_ERROR` | — | Client-side only; the request never reached the server |
 
@@ -61,11 +68,75 @@ Every failure:
 List endpoints accept `page` (1-based, default `1`) and `pageSize` (default `12`). The
 envelope's `meta` carries `page`, `pageSize` and `total`.
 
-### Mock behaviour
+### Behaviour of the real backend
 
-In mock mode every handler adds 300–900 ms of latency and fails randomly at
-`VITE_MOCK_FAILURE_RATE` (default `0.03`) with a `SERVER_ERROR`, so the UI's loading and error
-states are exercised in normal use. Set it to `0` to disable.
+- **Not onboarded yet.** Every endpoint that needs the profile returns 409 `CONFLICT` with
+  `details: { "onboarded": false }` until `POST /onboarding` has been called.
+- **Validation errors** carry user-facing messages. A bad body is 422
+  `VALIDATION_ERROR` and a bad query parameter is 400 `BAD_REQUEST`. `details.fields` lists
+  `{ field, message, type }`, and submitted values are never echoed back.
+- **Clock.** `CLOCK_MODE=demo` pins "now" to the 15th of the current month at 12:30 IST,
+  so the synthetic data always looks current. `real` uses the wall clock.
+- **Rate limits.** Auth endpoints allow `RATE_LIMIT_AUTH` per client IP (default 10/minute).
+  Chat allows `RATE_LIMIT_CHAT` per user (default 20/minute), preparing the briefing
+  `RATE_LIMIT_BRIEFING` (default 6/hour).
+- **Streams.** `POST /chat/messages/stream` and `POST /briefing/stream` answer with
+  server-sent events instead of the envelope; see those sections.
+- **Requests over 64 KB** are refused with 413 `BAD_REQUEST`.
+
+---
+
+## 🆕 Auth
+
+Tokens: a short-lived JWT access token (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, default 15) and an
+opaque refresh token (`JWT_REFRESH_TOKEN_EXPIRE_DAYS`, default 7). Refresh tokens are stored
+hashed and rotated on every use. Presenting an already-rotated token revokes every token from
+that login.
+
+`AuthTokens`:
+
+```json
+{ "accessToken": "eyJ…", "refreshToken": "q3J…", "tokenType": "bearer", "expiresIn": 900, "refreshExpiresIn": 604800 }
+```
+
+### 🆕 POST /auth/register
+
+```json
+{ "name": "Arjun", "email": "arjun@example.com", "password": "budget2026", "age": 24, "occupation": "Software Engineer" }
+```
+
+Password rules: 8+ characters, at most 72 bytes, at least one letter and one number, no leading
+or trailing space, and not the email address. Age is 16 to 100. The email is stored lowercased.
+
+**Response 200**: `{ "user": User, "tokens": AuthTokens }`. The new user has `onboarded: false`,
+`salary` and `savingsGoal` set to 0, empty area ids and names, and `foodPreference: "veg"` until
+onboarding.
+
+**Errors:** `VALIDATION_ERROR`, `CONFLICT` (the email is already registered), `RATE_LIMITED`.
+
+### 🆕 POST /auth/login
+
+`{ "email": "...", "password": "..." }` → `{ "user": User, "tokens": AuthTokens }`.
+
+**Errors:** `UNAUTHORIZED` ("Email or password is incorrect.", the same for an unknown email),
+`VALIDATION_ERROR`, `RATE_LIMITED`.
+
+### 🆕 POST /auth/refresh
+
+`{ "refreshToken": "..." }` → `AuthTokens` (a new pair; the presented token stops working).
+
+**Errors:** `UNAUTHORIZED` (unknown, expired, revoked or reused token), `RATE_LIMITED`.
+
+### 🆕 POST /auth/logout
+
+`{ "refreshToken": "..." }` → `{ "loggedOut": true }`. Revokes every token from that login.
+Always succeeds, even for an unknown token.
+
+### Health (outside `/api`)
+
+`GET /health` → `{ status: "ok", version, serverNow }`, the liveness check; it never touches
+the database. `GET /ready` → `{ status: "ready", checks: { database: "ok" } }`, or 503
+`SERVER_ERROR` with `details: { database: "unavailable" }`.
 
 ---
 
@@ -261,7 +332,7 @@ Paginated, newest first.
 
 | Name | Type | Default | Notes |
 |---|---|---|---|
-| `month` | `YYYY-MM` | current month | Must match the pattern |
+| `month` | `YYYY-MM` | current month | Must match the pattern. The backend always filters to one month |
 | `category` | category id | all | One of the eight ids, or omitted |
 | `page` | integer | 1 | 1-based |
 | `pageSize` | integer | 20 | |
@@ -368,10 +439,26 @@ non-positive amount, amount above ₹10,00,000, invalid date, a date in the futu
 }
 ```
 
-`saved` is money already kept back by underspending, so it is banked rather than a rate.
-`projectedByMonthEnd` adds only what the remaining days are expected to contribute, discounted
-because fixed costs such as rent land early and the first half of a month always underspends
-more than the second.
+**Savings formula** (`app/calc/savings.py`). Let d be today's day of the month in IST and D the
+number of days in the month.
+
+- Fixed categories (rent, bills) are expected in full from the 1st. Variable categories (food,
+  groceries, shopping, travel, misc) are expected pro rata: `limit × d / D`.
+- `saved` = max(0, goal × d / D + Σ(expected − spent)). For a finished month this is exactly
+  `salary − total spent`.
+- `projectedByMonthEnd` = salary − projected spend. Fixed categories count at
+  max(limit, spent); variable categories continue at their current daily rate. For a finished
+  month it equals `saved`.
+- `byCategory` lists only the underspending categories, biggest first.
+- `byRecommendation` lists followed recommendations, each worth
+  `(alternative − chosen) × times`. They explain where savings came from and are **not** added
+  to `saved`, which would count the same rupee twice.
+
+For the demo user on the 15th this gives ₹2,730 saved and ₹5,140 projected, ₹2,860 short of the
+₹8,000 goal.
+
+A past month is computed from that month's budget and expenses. A month with no budget is 404
+`NOT_FOUND`, and a future month is 400 `BAD_REQUEST`.
 
 **Errors:** `BAD_REQUEST` (malformed month), `SERVER_ERROR`.
 
@@ -379,7 +466,7 @@ more than the second.
 
 ### ✅ GET /savings/history
 
-**Query:** `months` (integer 1–24, default 6).
+**Query:** `months` (integer 1–24, default 6). The points are the finished months before the current one, oldest first. A month-end snapshot is used where one exists; otherwise the month is computed with the formula above.
 
 **Response 200** — `data` is
 `{ months: SavingsHistoryPoint[], averageSaved, bestMonth, totalSaved, trendPercent, summary }`.
@@ -613,29 +700,201 @@ chat always matches the number on the corresponding page.
 ```
 
 `agentsUsed` is drawn from `concierge`, `budget`, `food`, `grocery`, `shopping`, `deals`,
-`home`, `savings`. A `ChatCard` is one of `food`, `product`, `home`, `budgetSummary`, `offer`
+`home`, `savings`. With `AGENT_MODE=rules` (the default) the backend matches keyword
+intents (`app/agents/rules.py`). With `AGENT_MODE=llm` the Concierge and its specialists run on Groq and
+fall back to rules for that request on any failure (see AGENTS.md). Either way, every card is
+built server-side from the data a tool returned. An unknown or foreign `conversationId` starts
+a new conversation instead of failing. A `ChatCard` is one of `food`, `product`, `home`, `budgetSummary`, `offer`
 or `groceryPlan`.
 
-**Recognised intents:** cheap food nearby, a product with a deadline and a budget, food spend
-this month, the monthly grocery plan, a place to live, budget status, savings status, and card
-offers. Anything else returns a friendly fallback listing what Buddy can help with.
+**Recognised intents (rules mode):** questions about the user (profile, places, salary, cards),
+spending by category and in total, recent or biggest expenses, logging an expense the user
+states ("I spent ₹120 on lunch"), alerts and price alerts, food nearby (one pick or a sorted
+list), delivery versus dine-in, a product with a deadline, the grocery list and plan, homes,
+budget, savings this month and past months, card offers, and small talk. Anything else gets an
+honest "Sorry, I can't help with that one" with suggestions. See AGENTS.md.
 
-The food intent keeps only places that are open now and within walking distance of the chosen
-anchor, widening the radius only when nothing nearby fits — a cheaper place eight kilometres
-away is not an answer to someone who is hungry now.
+A single best food pick keeps only places that are open now and within walking distance of the
+chosen anchor, widening the radius only when nothing nearby fits — a cheaper place eight
+kilometres away is not an answer to someone who is hungry now.
 
 **Errors:** `VALIDATION_ERROR` (empty message, or longer than 500 characters), `SERVER_ERROR`.
 
 ---
 
+### ✅ GET /chat/conversations
+
+The signed-in user's past conversations, most recent activity first. Paginated (`page`,
+`pageSize`, default 20, at most 50); `meta` carries the total.
+
+**Response 200** — `data` is `ConversationSummary[]`:
+
+```json
+[
+  {
+    "id": "conv_012",
+    "title": "give me hotels list nearby me in the order of lowest to highest prices",
+    "preview": "Here are 6 places to eat within walking distance of your home in HSR Layout…",
+    "messageCount": 4,
+    "createdAt": "2026-11-10T06:58:02.000Z",
+    "updatedAt": "2026-11-10T07:01:40.000Z"
+  }
+]
+```
+
+`title` is the first thing the user asked and `preview` the latest message, each shortened to
+one line (60 and 90 characters, ending in "…" when cut).
+
+---
+
+### ✅ GET /chat/conversations/:id
+
+One conversation, oldest message first, to continue it: send its `id` as `conversationId` with
+the next `POST /chat/messages`.
+
+**Response 200** — `data` is `ConversationDetail`:
+
+```json
+{
+  "id": "conv_012",
+  "title": "give me hotels list nearby me in the order of lowest to highest prices",
+  "createdAt": "2026-11-10T06:58:02.000Z",
+  "updatedAt": "2026-11-10T07:01:40.000Z",
+  "messages": [
+    {
+      "id": "msg_101",
+      "role": "user",
+      "text": "give me hotels list nearby me in the order of lowest to highest prices",
+      "cards": [],
+      "agentsUsed": [],
+      "steps": [],
+      "suggestedFollowUps": [],
+      "createdAt": "2026-11-10T06:58:02.000Z"
+    }
+  ]
+}
+```
+
+Each message has the shape of the client's `ChatMessage`. Assistant messages carry the cards,
+agents, steps and follow-ups exactly as they were shown at the time.
+
+**Errors:** `NOT_FOUND` (unknown id, or another user's conversation).
+
+---
+
+### ✅ DELETE /chat/conversations/:id
+
+Deletes the conversation and its messages. **Response 200**:
+`{ "deleted": true, "conversationId": "conv_012" }`.
+
+**Errors:** `NOT_FOUND` (unknown id, or another user's conversation).
+
+---
+
+### 🆕 POST /chat/messages/stream
+
+The same request and the same reply as `POST /chat/messages`, but the response is a stream of
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+(`Content-Type: text/event-stream`), so the chat can show the agent team working. Read it with
+`fetch` (EventSource cannot POST). Rate limited like chat.
+
+```text
+event: activity
+data: {"event":"thinking","agent":"concierge","task":null,"tool":null,"step":null}
+
+event: activity
+data: {"event":"agent_started","agent":"shopping","task":"Formal shoes under ₹1,800 by Friday","tool":null,"step":null}
+
+event: activity
+data: {"event":"tool_called","agent":"shopping","task":null,"tool":"search_products","step":"Comparing prices across platforms…"}
+
+event: activity
+data: {"event":"agent_finished","agent":"shopping","task":null,"tool":null,"step":null}
+
+event: activity
+data: {"event":"composing","agent":"concierge","task":null,"tool":null,"step":null}
+
+event: reply
+data: { …a ChatReply… }
+```
+
+- **`activity`** (`AgentActivity`, any number): `thinking` (Buddy is planning or reading the
+  agents' answers), `agent_started` (with `task`, what Buddy asked it), `tool_called` (with
+  `tool` and its fixed label `step`), `agent_finished`, `composing`. Agents asked together run
+  in parallel, so their events interleave. `task` is `null` when it quotes a ₹ amount no tool
+  returned. The specialists' own answers are never sent: only the checked final reply is.
+- **`reply`** (`ChatReply`, exactly once at the end), or **`error`**
+  (`{ "code": ErrorCode, "message": string }`) if the run failed after the stream started.
+- Lines starting with `:` are keep-alive comments (every 10 s of silence); ignore them.
+- In rules mode the stream is just the `reply`.
+- **Before the stream starts**, errors are the usual JSON envelope: `VALIDATION_ERROR` (422),
+  `UNAUTHORIZED` (401), `RATE_LIMITED` (429).
+
+---
+
+### 🆕 GET /briefing
+
+Today's dashboard briefing (the IST day), or `null` when it has not been prepared yet today.
+The example is the demo user's rules-mode briefing on the test data (15 Nov 2026).
+
+**Response 200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "brief_004",
+    "date": "2026-11-15",
+    "headline": "Oxbury Cushioned Oxford Leather Formal Shoes hit your target price",
+    "points": [
+      { "agent": "budget", "text": "Bills is at 89% with ₹160 left; keep to about ₹465 a day overall for the 15 days left." },
+      { "agent": "savings", "text": "You've saved ₹2,730; at this pace you'll reach about ₹5,140 of your ₹8,000 goal, so trim one category this week." },
+      { "agent": "shopping", "text": "Oxbury Cushioned Oxford Leather Formal Shoes is at ₹1,399, at or below your ₹1,549 target: a good time to buy." },
+      { "agent": "deals", "text": "5 offers on your cards end within 3 days, like ₹150 off with Axis debit cards on StockUp Wholesale." }
+    ],
+    "cards": [{ "type": "offer", "offer": {} }, { "type": "offer", "offer": {} }],
+    "agentsUsed": ["concierge", "budget", "shopping", "deals", "savings"],
+    "suggestedFollowUps": ["Where is my money going?"],
+    "createdAt": "2026-11-15T03:35:00.000Z"
+  },
+  "meta": null,
+  "error": null
+}
+```
+
+`points` has 1-4 entries, one per agent that found something worth acting on; `cards` are chat
+card shapes (`ChatCard`), at most 4.
+
+---
+
+### 🆕 POST /briefing/stream
+
+Prepares today's briefing (or prepares it again, replacing it) and streams the work: the same
+`activity` events as `POST /chat/messages/stream`, then one **`briefing`** event (`Briefing`)
+or an `error` event. No request body is needed.
+
+Only the four agents the briefing needs take part: **budget** (the month, categories near their
+limit, the safe daily spend), **savings** (against the goal), **shopping** (price alerts) and
+**deals** (card offers ending within 3 days). With `AGENT_MODE=llm` the Concierge asks them in
+parallel and writes the headline and points (every ₹ amount is checked against what the tools
+returned); with `rules`, or if the model fails, the same four tools run and fixed rules write
+them. Limited to `RATE_LIMIT_BRIEFING` per user (default 6/hour).
+
+**Errors (JSON, before the stream):** `UNAUTHORIZED`, `CONFLICT` (not onboarded), `RATE_LIMITED`.
+
+---
+
 ### Grocery pricing rules
 
-These definitions are the logic the backend must reproduce (mock: `src/mocks/calc/grocery.ts`).
+These definitions are implemented in `app/calc/grocery.py`.
 Every value is integer rupees.
 
-- **Store types**, always returned in this column order: `quickCommerce` (ZipCart),
-  `supermarket` (FreshAisle Supermarket), `kirana` (Sri Lakshmi Kirana), `onlineBulk`
-  (StockUp Wholesale).
+- **Store types**, always returned in this column order: `quickCommerce`, `supermarket`,
+  `kirana`, `onlineBulk`. The backend has two stores per type (e.g. ZipCart and SwiftCrate). For
+  each type, the comparison, the list and the catalog all use whichever of its stores is
+  cheaper for the user's whole list; the primary store (ZipCart, FreshAisle Supermarket, Sri
+  Lakshmi Kirana, StockUp Wholesale) is used when the list is empty or on a tie. The labels
+  name the store actually used.
 - **Line total at a store** = `quantity × prices[store]`. At `onlineBulk` only, when the item has
   a bulk pack and `quantity ≥ bulkMultiple`, the line is
   `floor(quantity / bulkMultiple) × bulkPrice + (quantity mod bulkMultiple) × prices.onlineBulk`
@@ -703,7 +962,7 @@ items with no online-bulk pack.
 
 The user's monthly list, each line priced at its cheapest store.
 
-**Response 200** — `data` is `GroceryList`.
+**Response 200** — `data` is `GroceryList`. On the first visit of a month, last month's list is carried over.
 
 ```json
 {
@@ -962,7 +1221,7 @@ offer the user can actually use.
 | `finalPrice` | `bestDealBasePrice − offerSaving`. Equals `lowestPrice` when no offer applies |
 | `totalSavingVsMrp` | `mrp − finalPrice`, floored at 0 |
 
-**Verdict rules** (`src/mocks/calc/products.ts`):
+**Verdict rules** (`app/calc/products.py`):
 
 1. Today within 3% of the 90-day low → `buyNow`.
 2. A sale ended recently and today sits near or above the average → `wait`, quoting the last
@@ -1143,7 +1402,7 @@ saved card (bank and card type), plus offers that need no card.
 
 Offers are ordered soonest-ending first, then by the size of the worked-example discount.
 
-**Discount rules** (`src/mocks/calc/offers.ts`): below `minOrderValue` the discount is 0; a
+**Discount rules** (`app/calc/offers.py`): below `minOrderValue` the discount is 0; a
 percent offer is `floor(order × percent / 100)`, capped at `maxDiscount`; a flat offer is its
 amount, never more than the order.
 

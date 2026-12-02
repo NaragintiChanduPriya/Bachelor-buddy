@@ -2,12 +2,13 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { navSections, type NavItem } from './navItems'
 import { BrandMark } from './BrandMark'
 import { useUiStore } from '@/store/uiStore'
 import { useMe } from '@/hooks/useMe'
 import { useNotifications } from '@/hooks/useNotifications'
+import { useSignOut } from '@/features/auth/hooks/useAuth'
 import { cn } from '@/utils/cn'
 
 function NavRow({
@@ -74,6 +75,7 @@ function NavRow({
 function SidebarBody({ collapsed }: { collapsed: boolean }) {
   const me = useMe()
   const notifications = useNotifications()
+  const signOut = useSignOut()
   const unread = notifications.data?.unreadCount ?? 0
   const prefs = me.data?.preferences
 
@@ -82,7 +84,10 @@ function SidebarBody({ collapsed }: { collapsed: boolean }) {
       <Link
         to="/"
         aria-label="BachelorBuddy home"
-        className={cn('flex h-16 shrink-0 items-center gap-2.5 px-5', collapsed && 'justify-center px-2')}
+        className={cn(
+          'flex h-16 shrink-0 items-center gap-2.5 px-5',
+          collapsed && 'justify-center px-2',
+        )}
       >
         <BrandMark />
         {!collapsed ? (
@@ -94,7 +99,9 @@ function SidebarBody({ collapsed }: { collapsed: boolean }) {
         {navSections.map((section, index) => (
           <div key={section.title} className={cn(index > 0 && 'mt-6')}>
             {collapsed ? (
-              index > 0 ? <hr className="mx-2 mb-4 border-border" /> : null
+              index > 0 ? (
+                <hr className="mx-2 mb-4 border-border" />
+              ) : null
             ) : (
               <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
                 {section.title}
@@ -113,12 +120,17 @@ function SidebarBody({ collapsed }: { collapsed: boolean }) {
 
       {/* The one place the profile lives. */}
       {me.data ? (
-        <div className="shrink-0 border-t border-border p-3">
+        <div
+          className={cn(
+            'flex shrink-0 items-center gap-1 border-t border-border p-3',
+            collapsed && 'flex-col',
+          )}
+        >
           <Link
             to="/settings"
             title={collapsed ? `${me.data.name} · Settings` : undefined}
             className={cn(
-              'group flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent/60',
+              'group flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent/60',
               collapsed && 'justify-center',
             )}
           >
@@ -142,6 +154,15 @@ function SidebarBody({ collapsed }: { collapsed: boolean }) {
               <span className="sr-only">{me.data.name}, profile and settings</span>
             )}
           </Link>
+          <button
+            type="button"
+            onClick={signOut}
+            title="Sign out"
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            <span className="sr-only">Sign out</span>
+          </button>
         </div>
       ) : null}
     </>

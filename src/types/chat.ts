@@ -34,6 +34,24 @@ export interface ChatReply {
   createdAt: string
 }
 
+export type AgentActivityEvent =
+  | 'thinking'
+  | 'agent_started'
+  | 'tool_called'
+  | 'agent_finished'
+  | 'composing'
+
+/** One live step of the agent team, streamed while it works (the `activity` event). */
+export interface AgentActivity {
+  event: AgentActivityEvent
+  agent: AgentName
+  /** What Buddy asked the agent (agent_started); null when it quoted an unchecked amount. */
+  task: string | null
+  /** The tool that ran (tool_called) and its fixed label, e.g. "Checking your budget…". */
+  tool: string | null
+  step: string | null
+}
+
 export interface ChatMessageRequest {
   message: string
   conversationId?: string | null
@@ -49,4 +67,30 @@ export interface ChatMessage {
   steps: string[]
   suggestedFollowUps: string[]
   createdAt: string
+}
+
+/** One past conversation in the history list. */
+export interface ConversationSummary {
+  id: string
+  /** The first thing the user asked, shortened. */
+  title: string
+  /** The latest message, shortened. */
+  preview: string
+  messageCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** A stored conversation, oldest message first. */
+export interface ConversationDetail {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  messages: ChatMessage[]
+}
+
+export interface DeleteConversationResponse {
+  deleted: true
+  conversationId: string
 }

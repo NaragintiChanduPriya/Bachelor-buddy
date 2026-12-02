@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint'
 import prettier from 'eslint-config-prettier'
 
 export default tseslint.config(
-  { ignores: ['dist', 'playwright-report', 'test-results', 'public/mockServiceWorker.js', 'coverage'] },
+  { ignores: ['dist', 'playwright-report', 'test-results', 'coverage'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
@@ -37,20 +37,20 @@ export default tseslint.config(
     files: ['src/components/ui/label.tsx'],
     rules: { 'jsx-a11y/label-has-associated-control': 'off' },
   },
-  // CLAUDE.md rule 1: only src/mocks/ may touch fixtures and mock internals.
-  // Everything else gets data through services -> TanStack Query hooks.
+  // CLAUDE.md rule 1: the app gets all data from the backend through services -> TanStack
+  // Query hooks. msw is a test-only tool for stubbing HTTP; it must never reach the bundle.
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/mocks/**', 'src/main.tsx', 'src/**/*.test.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['@/mocks/*', '@/mocks/**', '**/mocks/fixtures/*'],
+              group: ['msw', 'msw/*'],
               message:
-                'Components must not import mock data. Use src/lib/api/services/* through a TanStack Query hook instead.',
+                'msw is for tests only. App code gets data from the backend through src/lib/api/services/*.',
             },
           ],
         },

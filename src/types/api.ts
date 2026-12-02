@@ -26,6 +26,8 @@ export type ApiErrorCode =
   | 'CONFLICT'
   | 'SERVER_ERROR'
   | 'NETWORK_ERROR'
+  | 'UNAUTHORIZED'
+  | 'RATE_LIMITED'
 
 /** A paginated result as the services hand it to the hooks. */
 export interface Paginated<T> {

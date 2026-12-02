@@ -25,12 +25,7 @@ export function ThinkingState() {
   }, [visible])
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label="Buddy is thinking"
-      className="space-y-2 py-1"
-    >
+    <div role="status" aria-live="polite" aria-label="Buddy is thinking" className="space-y-2 py-1">
       <ul className="space-y-2">
         {placeholderSteps.slice(0, visible).map((step, index) => {
           const done = index < visible - 1

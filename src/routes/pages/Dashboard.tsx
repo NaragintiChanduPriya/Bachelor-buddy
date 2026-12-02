@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { SeoTitle } from '@/components/SeoTitle'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,8 @@ import { QuickActions } from '@/features/dashboard/components/QuickActions'
 import { CheapMealCard } from '@/features/dashboard/components/CheapMealCard'
 import { SavingsGoalCard } from '@/features/dashboard/components/SavingsGoalCard'
 import { AlertsCard } from '@/features/dashboard/components/AlertsCard'
+import { BriefingCard } from '@/features/dashboard/components/BriefingCard'
+import { useBriefing } from '@/features/dashboard/hooks/useBriefing'
 import { AddExpenseDialog } from '@/features/expenses/components/AddExpenseDialog'
 import { useBudget } from '@/features/budget/hooks/useBudget'
 import { useMe } from '@/hooks/useMe'
@@ -25,8 +27,10 @@ export default function DashboardPage() {
   const budget = useBudget()
   const savings = useMonthlySavings()
   const notifications = useNotifications()
+  const briefing = useBriefing()
+  const navigate = useNavigate()
 
-  // The greeting follows the server clock, which in mock mode is 12:30 PM IST.
+  // The greeting follows the server clock (IST), not the device clock.
   const serverNow = notifications.data?.serverNow
   const now = serverNow ? new Date(serverNow) : new Date()
   const hourIST = Number(
@@ -71,6 +75,19 @@ export default function DashboardPage() {
       ) : (
         <HeroCard budget={budget.data} greeting={greeting} name={me.data?.name ?? 'there'} />
       )}
+
+      {/* The agents' read of today: what is worth acting on across budget, savings, alerts and offers. */}
+      <BriefingCard
+        briefing={briefing.briefing}
+        loading={briefing.loading}
+        preparing={briefing.preparing}
+        activity={briefing.activity}
+        error={briefing.error}
+        refreshFailed={briefing.refreshFailed}
+        onRefresh={briefing.refresh}
+        onRetry={briefing.retry}
+        onAsk={(question) => void navigate('/chat', { state: { prompt: question } })}
+      />
 
       <QuickActions onLogExpense={() => setExpenseOpen(true)} />
 

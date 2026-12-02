@@ -36,7 +36,7 @@ export default function NotificationsPage() {
   }
 
   const data = notifications.data
-  // Group against the server's clock so "Today" matches the rest of the demo.
+  // Group against the server's clock so "Today" matches the rest of the app.
   const now = data ? new Date(data.serverNow) : new Date()
   const visible = (data?.items ?? []).filter((n) => view === 'all' || !n.read)
   const today = visible.filter((n) => data && isSameDay(n.createdAt, data.serverNow))
@@ -116,7 +116,11 @@ export default function NotificationsPage() {
       ) : (
         <div className="space-y-8">
           {groups.map((group) => (
-            <section key={group.title} aria-labelledby={`group-${group.title}`} className="space-y-3">
+            <section
+              key={group.title}
+              aria-labelledby={`group-${group.title}`}
+              className="space-y-3"
+            >
               <h2
                 id={`group-${group.title}`}
                 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
@@ -129,7 +133,10 @@ export default function NotificationsPage() {
                     key={notification.id}
                     initial={reduceMotion ? false : { opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: reduceMotion ? 0 : 0.2, delay: reduceMotion ? 0 : index * 0.03 }}
+                    transition={{
+                      duration: reduceMotion ? 0 : 0.2,
+                      delay: reduceMotion ? 0 : index * 0.03,
+                    }}
                   >
                     <NotificationItem
                       notification={notification}

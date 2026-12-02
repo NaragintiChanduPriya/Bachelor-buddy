@@ -6,52 +6,86 @@ cheapest good option for food, groceries, housing, clothes and accessories — i
 **Core promise:** spend less on everything, without thinking about it.
 **Launch city:** Bangalore.
 
-> **Current state:** frontend only. There is no backend yet. Every screen talks to a real HTTP
-> API that is intercepted in the browser by [Mock Service Worker](https://mswjs.io), so the app
-> behaves exactly as it will against the real FastAPI service. See
-> [Switching to the real API](#switching-to-the-real-api).
+This repo is the web app. It talks to the BachelorBuddy API in
+[`../bachelorbuddy-backend`](../bachelorbuddy-backend) (FastAPI, PostgreSQL, Groq agents), which
+serves a synthetic catalog across 15 Bangalore areas: 165 food places, 160 grocery items at 8
+stores, 216 products with price history, 45 offers and 127 homes (see the backend's `DATA.md`).
+Accounts are real: people sign up, onboard, and their own budget, expenses and alerts build up
+from there.
 
 ---
 
 ## Quick start
 
-```bash
-npm install
-cp .env.example .env.development   # already committed, copy only if you changed it
-npm run dev
-```
+1. **Start the backend** (one-time setup is in its README):
 
-The app starts on <http://localhost:5173> with the mock backend running.
+   ```bash
+   cd ../bachelorbuddy-backend
+   uv run uvicorn app.main:app --reload --port 8000
+   ```
+
+2. **Start the app:**
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+3. Open <http://localhost:5173>, create an account (or sign in) and go through onboarding.
+
+Vite proxies `/api` to the backend, so the browser sees a single origin and no CORS setup is
+needed. Point the proxy elsewhere with `API_PROXY_TARGET=http://host:port npm run dev`.
 
 ### Scripts
 
 | Script | What it does |
 |---|---|
-| `npm run dev` | Dev server with mocks (when `VITE_API_MOCKING=enabled`) |
+| `npm run dev` | Dev server on 5173, `/api` proxied to the backend |
 | `npm run build` | Typecheck, then production build to `dist/` |
-| `npm run preview` | Serve the production build locally |
+| `npm run preview` | Serve the production build locally (also proxies `/api`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run format` | Prettier over the repo |
-| `npm run test` | Vitest unit and component tests |
+| `npm run test` | Vitest unit and component tests (HTTP stubbed with `msw/node`) |
 | `npm run test:watch` | Vitest in watch mode |
-| `npm run e2e` | Playwright smoke tests |
+| `npm run e2e` | Playwright against the production build and the real backend |
 
 ---
 
 ## Environment variables
 
-Copy `.env.example`. Three variables control everything:
+There is one env file: `.env` in the repo root. It is git-ignored and optional, because every
+default below is also built into the code. Variables set in the shell override it.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VITE_API_BASE_URL` | `/api` | Base URL for every API call |
-| `VITE_API_MOCKING` | `enabled` | `enabled` starts MSW before render; `disabled` talks to a real backend |
-| `VITE_MOCK_FAILURE_RATE` | `0.03` | Fraction of mock calls that fail, to exercise error states. `0` disables |
+| `VITE_API_BASE_URL` | `/api` | Base URL for every API call. Keep `/api` to use the proxy |
 | `VITE_QUERY_DEVTOOLS` | `false` | `true` shows the TanStack Query Devtools launcher in development only |
+| `API_PROXY_TARGET` | `http://localhost:8000` | Where the dev and preview servers send `/api` (read by `vite.config.ts`, not bundled) |
+| `E2E_PASSWORD` | backend's `DEMO_USER_PASSWORD` | The demo user's password for `npm run e2e` (read by `playwright.config.ts`, not bundled) |
 
-`.env.production` ships with `VITE_MOCK_FAILURE_RATE=0` so a hosted demo never shows a random
-failure, while local development keeps the 3% rate honest.
+`VITE_*` values are bundled into the browser code, so never put secrets in them.
+
+For a hosted build that calls the API directly, set `VITE_API_BASE_URL` to the API's full URL
+(for example `https://api.example.com/api`) and add the app's origin to the backend's
+`CORS_ORIGINS`.
+
+---
+
+## Signing in
+
+`/login` and `/register` are the only public pages; everything else sits behind a guard that
+sends signed-out visitors to `/login` and back afterwards. A new account goes straight to
+onboarding, where the server generates the first monthly budget.
+
+- The **access token** (15 minutes) is held in memory only.
+- The **refresh token** is persisted in `localStorage` (`bb-session`) and rotated by the server
+  on every use. On startup the app swaps it for a fresh pair before the first render.
+- When a request gets a 401, the client renews the access token once — parallel requests share
+  that one renewal — and replays the request. If renewal fails, the user is signed out.
+- **Sign out** (sidebar) revokes the refresh token on the server and clears all cached data.
+
+The code lives in `src/lib/api/session.ts`, `src/lib/api/client.ts` and `src/features/auth/`.
 
 ---
 
@@ -59,9 +93,10 @@ failure, while local development keeps the 3% rate honest.
 
 | Route | What it does |
 |---|---|
+| `/login`, `/register` | Email and password sign-in; sign-up with name, age and occupation |
 | `/onboarding` | Four steps: welcome, salary and goal, home and office areas, food and cards |
 | `/` | Money left this month, the categories closest to their limit, savings, alerts, a cheap lunch nearby |
-| `/chat` | Ask Buddy — the agents answer with live budget, food, product, home, offer and grocery data |
+| `/chat` | Ask Buddy — answers about you and your money with live data, logs expenses you mention, and keeps every conversation (history icon, top right). Full width; the page scrolls, the message box stays at the bottom |
 | `/food`, `/food/:id` | Cheap meals near home or office; delivery-vs-eating-there fee breakdown |
 | `/groceries` | Editable monthly list priced at four store types, with the bulk-order saving |
 | `/shop`, `/shop/:id` | Prices across three platforms, 90-day history, buy-now-or-wait verdict, price alerts |
@@ -77,12 +112,47 @@ lazy-loaded behind its own error boundary.
 
 ---
 
+## Design rules
+
+1. **No hard-coded data.** Data reaches the UI only through `services/* → TanStack Query hooks`,
+   including dropdown options like Bangalore areas (`GET /meta/areas`).
+2. **Money math lives in the backend.** Budget remaining, percent used, delivery-vs-dine-in
+   differences, final price after an offer and "below area average" all arrive computed. The
+   frontend formats numbers; it does not derive them.
+3. **Money is integer rupees** and is formatted only through `formatINR`.
+4. **The server's clock is "now".** Dates and "today" come from the API (IST), never the
+   device clock.
+5. **Invented brand names.** All delivery apps, quick-commerce services, e-commerce platforms,
+   restaurants and PGs are invented (FeastDrop, ZipCart, ShopNest…). Real bank names are used
+   only for card offers. No real logos — visuals are icons, initials and gradient thumbnails.
+
+The API is specified in [`API_CONTRACT.md`](./API_CONTRACT.md) (synced from the backend's copy)
+and mirrored by the DTOs in `src/types/`.
+
+---
+
+## Tests
+
+- **Unit and component tests** (`npm run test`) stub HTTP per test file with `msw/node`. msw is
+  a dev dependency only; nothing in the app bundle uses it.
+- **End-to-end tests** (`npm run e2e`) never touch real accounts. They seed and use the
+  backend's **test** database (the catalog plus a demo user, Arjun, at 15 Nov 2026 12:30 IST),
+  start their own API on port 8010 against it with the clock pinned to that instant, build the
+  app and serve it on port 4290. They sign in as Arjun with `E2E_PASSWORD` from `.env`, falling
+  back to `DEMO_USER_PASSWORD` in `../bachelorbuddy-backend/.env` (set `BACKEND_DIR` if the
+  backend lives elsewhere). `TEST_DATABASE_URL` must be set there.
+- Specs that write data register their own `e2e-…@example.com` account (the read-only specs run
+  in parallel), and the global teardown deletes those accounts and the run's chats afterwards.
+  Don't run the backend's pytest suite at the same time: both use the test database.
+
+---
+
 ## Tech stack
 
 React 19 · TypeScript 5.9 (strict) · Vite 7 · Tailwind CSS 4 · TanStack Query 5 ·
-React Router 7 (data router) · Zustand 5 · Axios · MSW 2 · react-hook-form + zod ·
+React Router 7 (data router) · Zustand 5 · Axios · react-hook-form + zod ·
 Recharts · lucide-react · framer-motion · react-helmet-async ·
-Vitest + Testing Library · Playwright · ESLint + Prettier.
+Vitest + Testing Library + msw/node · Playwright · ESLint + Prettier.
 
 ---
 
@@ -93,89 +163,21 @@ src/
 ├─ components/        Shared UI. MoneyText, EmptyState, ErrorState, PageHeader…
 │  ├─ ui/             shadcn-style primitives (Button, Card, Badge, Skeleton)
 │  └─ theme/          Theme provider (light / dark / system)
-├─ features/<domain>/ Feature code: components, hooks, utils per domain
+├─ features/<domain>/ Feature code: components, hooks, utils per domain (auth, budget, food…)
 ├─ hooks/             Cross-cutting hooks
 ├─ layouts/           AppLayout (sidebar + header + bottom nav), nav definitions
 ├─ lib/api/
-│  ├─ client.ts       Axios instance, interceptors, envelope unwrapping
+│  ├─ client.ts       Axios instance, auth header, 401 renewal, envelope unwrapping
+│  ├─ session.ts      Sign in, sign out, restore and renew the session
 │  ├─ ApiError.ts     Normalized error type
 │  ├─ queryClient.ts  TanStack Query defaults
 │  ├─ queryKeys.ts    One key factory per domain
 │  └─ services/       One typed service per domain
-├─ mocks/             The mock backend (see below)
-├─ routes/            Router, route pages, error and 404 elements
+├─ routes/            Router, route pages, auth guard, error and 404 elements
 ├─ store/             Zustand client state
 ├─ types/             DTOs — the contract, mirrored in API_CONTRACT.md
 └─ utils/             Currency, dates (IST), distance, cn
 ```
-
----
-
-## Mock backend architecture
-
-`src/mocks/` is a stand-in for the real service. It is deliberately structured so the FastAPI
-backend can be written against the same shapes and the same money logic.
-
-| File | Responsibility |
-|---|---|
-| `clock.ts` | `mockNow()` — the 15th of the current real month, 12:30 PM IST, plus date helpers |
-| `random.ts` | Seeded PRNG (mulberry32) so generated data is identical on every reload |
-| `db.ts` | In-memory database built from fixtures; optional `sessionStorage` persistence |
-| `fixtures/` | Raw seed data |
-| `calc/` | **All money math.** Pure, named, unit-tested — the logic the real backend reimplements |
-| `queries/` | Database reads shared by the handlers and the chat agents, so both always agree |
-| `handlers/` | One MSW handler file per domain |
-| `http.ts` | Envelope helpers, latency, random failure, pagination, query-param parsing |
-| `browser.ts` | Worker setup |
-| `start.ts` | Starts the worker before React renders |
-
-### Design rules this enforces
-
-1. **Components never import fixtures.** Data reaches the UI only through
-   `services/* → TanStack Query hooks`. That includes dropdown options like Bangalore areas,
-   which come from `GET /meta/areas`.
-2. **Money math lives in the mock backend, never in a component.** Budget remaining, percent
-   used, delivery-vs-dine-in differences, final price after an offer and "below area average"
-   are all computed in `src/mocks/calc/` and returned in the response. The frontend formats
-   numbers; it does not derive them. This mirrors the real design, where the AI explains results
-   and backend code does the arithmetic.
-3. **Money is integer rupees** and is formatted only through `formatINR`.
-4. **One clock.** Every fixture date is generated relative to `mockNow()`, so the demo always
-   looks current — "about 70% of the food budget used by the 15th" holds in any real month.
-5. **Deterministic data.** Seeded randomness keeps charts stable across reloads. Random API
-   failures use `Math.random` on purpose, so toggling them never shifts the seeded data.
-
-### Live mutations
-
-Mutations write to the in-memory database, so the session feels real: logging an expense changes
-budget remaining, the category bars, the expense list and savings on the next fetch. Grocery
-list edits, price alerts and read notifications work the same way. The database persists to
-`sessionStorage` for the tab; closing the tab starts fresh.
-
-### Brand names
-
-All delivery apps, quick-commerce services, e-commerce platforms, restaurants and PGs are
-invented (FeastDrop, ZipCart, ShopNest, Sri Ganesh Tiffin Room…). Real bank names are used only
-for card offers, which is factual. There are no real logos — visuals are icons, initials and
-gradient thumbnails.
-
----
-
-## Switching to the real API
-
-No code changes are needed. Set two environment variables:
-
-```bash
-VITE_API_MOCKING=disabled
-VITE_API_BASE_URL=https://api.bachelorbuddy.app
-```
-
-MSW is then never started, and the same Axios client sends the same requests to the real
-service. The backend must implement [`API_CONTRACT.md`](./API_CONTRACT.md) exactly: the same
-paths, the same envelope and the same DTOs as `src/types/`.
-
-`public/mockServiceWorker.js` is kept in the repo so a production build can also run with mocks
-for demo hosting.
 
 ---
 
