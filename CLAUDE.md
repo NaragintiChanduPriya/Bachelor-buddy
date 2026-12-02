@@ -47,7 +47,12 @@ buys clothes during sales, and moves to a cheaper shared flat, saving about ₹8
 Agents use tools (backend functions), have memory (salary, preferences, past choices), and act
 proactively (budget on the 1st, lunch suggestion at 12:30 PM, price-drop alerts, grocery reorder
 reminders, month-end savings report). In the UI these show up as chat replies with
-"agents used" badges, a step-by-step "thinking" state, and agent notifications.
+"agents used" badges, the agent team working live (`AgentActivityPanel`), the dashboard's
+daily briefing, and agent notifications.
+
+**Agents only where a place needs one** (the user, 2026-12-02): Ask Buddy (the full team) and
+the dashboard briefing (budget, savings, shopping, deals). Pages show the backend's
+calculations directly; don't add agent features to them.
 
 **Example flow:** "Need formal shoes for an interview on Friday, and I'm low on money this month."
 → Concierge detects product need + budget concern + deadline → Budget Agent: ₹1,800 left in
@@ -209,3 +214,15 @@ memory; the refresh token is persisted and rotated by the server on every use.
       server after a reload; no scroll box inside the page: the window scrolls, the history
       icon and the composer are sticky; Ask Buddy uses the full content width (AppLayout drops
       max-w-7xl on /chat); e2e covers history and the layout)
+- [x] Agent team live, dashboard briefing (2026-12-02)
+      (done: the backend's agents became a LangGraph team; chat sends through
+      POST /chat/messages/stream (server-sent events read with fetch, `src/lib/api/stream.ts`,
+      one token renewal) and shows `AgentActivityPanel` (one lane per agent, parallel lanes,
+      each check) instead of the generic thinking steps when the agents stream; rules mode
+      keeps ThinkingState. Dashboard: `BriefingCard` under the hero (GET /briefing; the day's
+      first visit prepares it via POST /briefing/stream with the agents shown live; Refresh;
+      "Ask Buddy" chips open a new chat through router state). Types `AgentActivity`,
+      `Briefing`; contract synced; 15 new unit tests (67 total). E2E: the backend runs with
+      `AGENT_MODE=rules` and `RATE_LIMIT_BRIEFING=1000/hour`; two dashboard checks scoped to
+      the budget card, since the briefing mentions money too; the chat-history spec (seven
+      round trips) is `test.slow()`, after it timed out once under the parallel run; 24 pass)

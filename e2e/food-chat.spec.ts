@@ -124,6 +124,9 @@ test.describe('ask buddy', () => {
   })
 
   test('keeps past conversations behind one icon and reopens them', async ({ page }) => {
+    // Seven server round trips (sign in, send, list, new chat, reopen, reload): under the
+    // parallel run the default 30 s budget is too tight for them all.
+    test.slow()
     await signInAsDemo(page)
     await page.goto('/chat')
     const reply = page

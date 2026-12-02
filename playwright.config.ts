@@ -66,8 +66,13 @@ export default defineConfig({
       env: {
         DATABASE_URL: testDatabaseUrl,
         CLOCK_MODE: 'fixed',
+        // The specs check exact replies, so chat and the briefing run the deterministic rules,
+        // whatever AGENT_MODE the backend's .env sets.
+        AGENT_MODE: 'rules',
         CLOCK_FIXED_AT: TEST_NOW,
         RATE_LIMIT_AUTH: '1000/minute',
+        // Parallel specs can open the dashboard at once, each preparing the briefing.
+        RATE_LIMIT_BRIEFING: '1000/hour',
       },
       // Always its own process: a server already on 8010 could be pointed at real data.
       reuseExistingServer: false,

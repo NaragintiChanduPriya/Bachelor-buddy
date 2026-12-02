@@ -6,8 +6,8 @@ frontend's `src/types/` in the same step. The contract tests (`tests/contract/`)
 responses against those TypeScript types.
 
 **Status legend:** ✅ implemented in the backend and used by the frontend. 🆕 added by the
-backend after the original frontend contract (auth); the frontend implements these too, see
-FRONTEND_INTEGRATION.md.
+backend after the original frontend contract (auth, the streamed chat, the dashboard briefing);
+the frontend implements these too, see FRONTEND_INTEGRATION.md.
 
 ---
 
@@ -78,7 +78,10 @@ envelope's `meta` carries `page`, `pageSize` and `total`.
 - **Clock.** `CLOCK_MODE=demo` pins "now" to the 15th of the current month at 12:30 IST,
   so the synthetic data always looks current. `real` uses the wall clock.
 - **Rate limits.** Auth endpoints allow `RATE_LIMIT_AUTH` per client IP (default 10/minute).
-  Chat allows `RATE_LIMIT_CHAT` per user (default 20/minute).
+  Chat allows `RATE_LIMIT_CHAT` per user (default 20/minute), preparing the briefing
+  `RATE_LIMIT_BRIEFING` (default 6/hour).
+- **Streams.** `POST /chat/messages/stream` and `POST /briefing/stream` answer with
+  server-sent events instead of the envelope; see those sections.
 - **Requests over 64 KB** are refused with 413 `BAD_REQUEST`.
 
 ---
@@ -785,6 +788,99 @@ Deletes the conversation and its messages. **Response 200**:
 `{ "deleted": true, "conversationId": "conv_012" }`.
 
 **Errors:** `NOT_FOUND` (unknown id, or another user's conversation).
+
+---
+
+### 🆕 POST /chat/messages/stream
+
+The same request and the same reply as `POST /chat/messages`, but the response is a stream of
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+(`Content-Type: text/event-stream`), so the chat can show the agent team working. Read it with
+`fetch` (EventSource cannot POST). Rate limited like chat.
+
+```text
+event: activity
+data: {"event":"thinking","agent":"concierge","task":null,"tool":null,"step":null}
+
+event: activity
+data: {"event":"agent_started","agent":"shopping","task":"Formal shoes under ₹1,800 by Friday","tool":null,"step":null}
+
+event: activity
+data: {"event":"tool_called","agent":"shopping","task":null,"tool":"search_products","step":"Comparing prices across platforms…"}
+
+event: activity
+data: {"event":"agent_finished","agent":"shopping","task":null,"tool":null,"step":null}
+
+event: activity
+data: {"event":"composing","agent":"concierge","task":null,"tool":null,"step":null}
+
+event: reply
+data: { …a ChatReply… }
+```
+
+- **`activity`** (`AgentActivity`, any number): `thinking` (Buddy is planning or reading the
+  agents' answers), `agent_started` (with `task`, what Buddy asked it), `tool_called` (with
+  `tool` and its fixed label `step`), `agent_finished`, `composing`. Agents asked together run
+  in parallel, so their events interleave. `task` is `null` when it quotes a ₹ amount no tool
+  returned. The specialists' own answers are never sent: only the checked final reply is.
+- **`reply`** (`ChatReply`, exactly once at the end), or **`error`**
+  (`{ "code": ErrorCode, "message": string }`) if the run failed after the stream started.
+- Lines starting with `:` are keep-alive comments (every 10 s of silence); ignore them.
+- In rules mode the stream is just the `reply`.
+- **Before the stream starts**, errors are the usual JSON envelope: `VALIDATION_ERROR` (422),
+  `UNAUTHORIZED` (401), `RATE_LIMITED` (429).
+
+---
+
+### 🆕 GET /briefing
+
+Today's dashboard briefing (the IST day), or `null` when it has not been prepared yet today.
+The example is the demo user's rules-mode briefing on the test data (15 Nov 2026).
+
+**Response 200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "brief_004",
+    "date": "2026-11-15",
+    "headline": "Oxbury Cushioned Oxford Leather Formal Shoes hit your target price",
+    "points": [
+      { "agent": "budget", "text": "Bills is at 89% with ₹160 left; keep to about ₹465 a day overall for the 15 days left." },
+      { "agent": "savings", "text": "You've saved ₹2,730; at this pace you'll reach about ₹5,140 of your ₹8,000 goal, so trim one category this week." },
+      { "agent": "shopping", "text": "Oxbury Cushioned Oxford Leather Formal Shoes is at ₹1,399, at or below your ₹1,549 target: a good time to buy." },
+      { "agent": "deals", "text": "5 offers on your cards end within 3 days, like ₹150 off with Axis debit cards on StockUp Wholesale." }
+    ],
+    "cards": [{ "type": "offer", "offer": {} }, { "type": "offer", "offer": {} }],
+    "agentsUsed": ["concierge", "budget", "shopping", "deals", "savings"],
+    "suggestedFollowUps": ["Where is my money going?"],
+    "createdAt": "2026-11-15T03:35:00.000Z"
+  },
+  "meta": null,
+  "error": null
+}
+```
+
+`points` has 1-4 entries, one per agent that found something worth acting on; `cards` are chat
+card shapes (`ChatCard`), at most 4.
+
+---
+
+### 🆕 POST /briefing/stream
+
+Prepares today's briefing (or prepares it again, replacing it) and streams the work: the same
+`activity` events as `POST /chat/messages/stream`, then one **`briefing`** event (`Briefing`)
+or an `error` event. No request body is needed.
+
+Only the four agents the briefing needs take part: **budget** (the month, categories near their
+limit, the safe daily spend), **savings** (against the goal), **shopping** (price alerts) and
+**deals** (card offers ending within 3 days). With `AGENT_MODE=llm` the Concierge asks them in
+parallel and writes the headline and points (every ₹ amount is checked against what the tools
+returned); with `rules`, or if the model fails, the same four tools run and fixed rules write
+them. Limited to `RATE_LIMIT_BRIEFING` per user (default 6/hour).
+
+**Errors (JSON, before the stream):** `UNAUTHORIZED`, `CONFLICT` (not onboarded), `RATE_LIMITED`.
 
 ---
 

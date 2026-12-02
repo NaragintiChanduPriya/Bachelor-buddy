@@ -27,6 +27,7 @@ export function useChat() {
   const activeId = useChatStore((s) => s.activeId)
   const transcriptOf = useChatStore((s) => s.transcriptOf)
   const stored = useChatStore((s) => s.messages)
+  const activity = useChatStore((s) => s.activity)
 
   // A conversation opened from history (or after a reload) is read from the server first.
   const needsHistory = activeId !== null && transcriptOf !== activeId
@@ -44,8 +45,13 @@ export function useChat() {
   )
 
   const mutation = useMutation({
-    mutationFn: ({ message, conversationId }: SendVariables) =>
-      chatService.send({ message, conversationId }),
+    // Streamed, so the chat can show the agent team working while the reply is prepared.
+    mutationFn: ({ message, conversationId }: SendVariables) => {
+      const store = useChatStore.getState()
+      store.clearActivity()
+      return chatService.sendStream({ message, conversationId }, store.addActivity)
+    },
+    onSettled: () => useChatStore.getState().clearActivity(),
     onSuccess: (reply, variables) => {
       // If another conversation was opened meanwhile, the reply is still saved on the server.
       if (useChatStore.getState().activeId === variables.conversationId) {
@@ -117,6 +123,8 @@ export function useChat() {
     open,
     startNew,
     isThinking: mutation.isPending,
+    /** The agents' live steps while a reply is on its way (empty in rules mode). */
+    activity,
     isError: mutation.isError,
     error: mutation.error,
     isLoadingHistory: needsHistory && !loaded && !history.isError,

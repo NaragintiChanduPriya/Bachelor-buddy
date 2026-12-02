@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { MessageSquarePlus, SendHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ErrorState'
+import { AgentActivityPanel } from '@/components/AgentActivityPanel'
 import { isApiError } from '@/lib/api/ApiError'
 import { ChatHistory } from './ChatHistory'
 import { ChatMessageItem } from './ChatMessageItem'
@@ -27,6 +29,10 @@ export function ChatPanel() {
   const { messages, send, isThinking } = chat
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  // A question handed over from elsewhere (the dashboard briefing) starts its own chat.
+  const handedOver = useRef<string | null>(null)
 
   // Keep the newest message in view: the window is the only scroll container.
   useEffect(() => {
@@ -39,6 +45,22 @@ export function ChatPanel() {
     setDraft('')
     inputRef.current?.focus()
   }
+
+  const { startNew, activeId } = chat
+  useEffect(() => {
+    const prompt = (location.state as { prompt?: unknown } | null)?.prompt
+    if (typeof prompt !== 'string' || !prompt.trim()) return
+    handedOver.current = prompt
+    void navigate('.', { replace: true, state: null })
+    startNew()
+  }, [location.state, navigate, startNew])
+
+  useEffect(() => {
+    const prompt = handedOver.current
+    if (!prompt || activeId !== null || messages.length > 0 || isThinking) return
+    handedOver.current = null
+    send(prompt)
+  }, [activeId, messages.length, isThinking, send])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends, Shift+Enter makes a new line.
@@ -108,7 +130,12 @@ export function ChatPanel() {
             ))}
             {isThinking ? (
               <li>
-                <ThinkingState />
+                {/* The live agent team in llm mode; rules mode answers too fast to stream. */}
+                {chat.activity.length > 0 ? (
+                  <AgentActivityPanel activity={chat.activity} className="max-w-3xl" />
+                ) : (
+                  <ThinkingState />
+                )}
               </li>
             ) : null}
             {chat.isError ? (

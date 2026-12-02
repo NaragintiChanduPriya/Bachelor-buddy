@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { ChatMessage } from '@/types/chat'
+import type { AgentActivity, ChatMessage } from '@/types/chat'
 
 /**
  * The conversation open in Ask Buddy. The transcript is kept in memory so leaving the page and
@@ -14,6 +14,10 @@ interface ChatState {
   activeId: string | null
   transcriptOf: string | null | undefined
   messages: ChatMessage[]
+  /** The agent team's live steps for the reply being prepared (memory only). */
+  activity: AgentActivity[]
+  addActivity: (activity: AgentActivity) => void
+  clearActivity: () => void
   /** Replaces the transcript of a conversation (or of a new chat, `null`). */
   setTranscript: (id: string | null, messages: ChatMessage[]) => void
   /** Adds a reply; the first reply of a new chat also gives it its id. */
@@ -29,6 +33,9 @@ export const useChatStore = create<ChatState>()(
       activeId: null,
       transcriptOf: null,
       messages: [],
+      activity: [],
+      addActivity: (activity) => set((state) => ({ activity: [...state.activity, activity] })),
+      clearActivity: () => set({ activity: [] }),
       setTranscript: (id, messages) => set({ activeId: id, transcriptOf: id, messages }),
       appendReply: (conversationId, message) =>
         set((state) => ({
@@ -38,10 +45,12 @@ export const useChatStore = create<ChatState>()(
         })),
       open: (id) =>
         set((state) =>
-          state.activeId === id ? state : { activeId: id, transcriptOf: undefined, messages: [] },
+          state.activeId === id
+            ? state
+            : { activeId: id, transcriptOf: undefined, messages: [], activity: [] },
         ),
-      startNew: () => set({ activeId: null, transcriptOf: null, messages: [] }),
-      reset: () => set({ activeId: null, transcriptOf: null, messages: [] }),
+      startNew: () => set({ activeId: null, transcriptOf: null, messages: [], activity: [] }),
+      reset: () => set({ activeId: null, transcriptOf: null, messages: [], activity: [] }),
     }),
     {
       name: 'bb-chat',

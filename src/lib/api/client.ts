@@ -38,6 +38,11 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   onUnauthorized = handler
 }
 
+/** A fresh access token after a 401, for requests made outside axios (event streams). */
+export function renewAuthToken(): Promise<string | null> {
+  return onUnauthorized ? onUnauthorized() : Promise.resolve(null)
+}
+
 axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (authToken) config.headers.Authorization = `Bearer ${authToken}`
   return config

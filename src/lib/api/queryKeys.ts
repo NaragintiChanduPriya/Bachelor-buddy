@@ -86,3 +86,8 @@ export const chatKeys = {
   conversations: () => [...chatKeys.all, 'conversations'] as const,
   conversation: (id: string) => [...chatKeys.all, 'conversation', id] as const,
 }
+
+export const briefingKeys = {
+  all: ['briefing'] as const,
+  today: () => [...briefingKeys.all, 'today'] as const,
+}
